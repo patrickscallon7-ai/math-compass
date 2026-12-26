@@ -1,0 +1,6 @@
+{
+  "name": "Math Compass",
+  "description": "Find your math gaps, learn one skill at a time, and practice offline at your own pace.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

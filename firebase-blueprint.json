@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner account metadata linked to Firebase Auth UID, including selected grade level and optional age.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the signed-in account header.",
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile photo URL from Google sign-in.",
+          "maxLength": 500
+        },
+        "gradeLevel": {
+          "type": "string",
+          "description": "Selected grade level identifier (e.g. k-2, 3-5, 6-8, 9-10, 11-12, college, or empty).",
+          "maxLength": 40
+        },
+        "age": {
+          "type": "integer",
+          "description": "Optional learner age (5-120) or null if skipped."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "photoURL", "gradeLevel", "createdAt", "updatedAt"]
+    },
+    "LearnerProgress": {
+      "title": "LearnerProgress",
+      "description": "Private synced Math Compass skill progress, checkup results, unit scores, memorized formulas, and mistake queue.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this progress record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stats": {
+          "type": "object",
+          "description": "Per-lesson stats keyed by lesson ID."
+        },
+        "diagnostic": {
+          "type": "object",
+          "description": "Latest math checkup results and ISO timestamp."
+        },
+        "course": {
+          "type": "object",
+          "description": "Best practice, lesson test, and unit mastery scores."
+        },
+        "attempts": {
+          "type": "object",
+          "description": "In-progress saved practice and test attempts."
+        },
+        "memorized": {
+          "type": "object",
+          "description": "Map of memorized formula IDs."
+        },
+        "mistakes": {
+          "type": "array",
+          "description": "Bounded queue of up to 30 missed questions for focused review."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the progress document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest synced update."
+        }
+      },
+      "required": ["ownerId", "stats", "course", "attempts", "memorized", "mistakes", "createdAt", "updatedAt"]
+    },
+    "CreatorProfile": {
+      "title": "CreatorProfile",
+      "description": "Public social media links displayed in Patrick Scallon's About card, editable only by the verified site creator.",
+      "type": "object",
+      "properties": {
+        "instagram": {
+          "type": "string",
+          "description": "Validated Instagram URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "tiktok": {
+          "type": "string",
+          "description": "Validated TikTok URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "youtube": {
+          "type": "string",
+          "description": "Validated YouTube URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "x": {
+          "type": "string",
+          "description": "Validated X (Twitter) URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "linkedin": {
+          "type": "string",
+          "description": "Validated LinkedIn URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "website": {
+          "type": "string",
+          "description": "Validated personal website URL or empty string.",
+          "maxLength": 200,
+          "pattern": "^$|^https?://.*"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the creator social profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when social links were last updated."
+        }
+      },
+      "required": ["instagram", "tiktok", "youtube", "x", "linkedin", "website", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile document owned by userId, readable by the verified owner or verified site creator."
+    },
+    "/users/{userId}/progress/{docId}": {
+      "schema": { "$ref": "#/entities/LearnerProgress" },
+      "description": "Synced study progress state document under the user parent document."
+    },
+    "/site/{docId}": {
+      "schema": { "$ref": "#/entities/CreatorProfile" },
+      "description": "Publicly readable creator social media links document (`creatorProfile`), writable only by the verified site creator."
+    }
+  }
+}

@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'patrick.scallon7@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidAge(val) {
+      return val == null || (val is int && val >= 5 && val <= 120);
+    }
+
+    function isValidSocialUrl(val) {
+      return val is string
+        && val.size() <= 200
+        && (val == '' || val.matches('^https?://.*'));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoURL', 'gradeLevel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'gradeLevel', 'age', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.gradeLevel is string
+        && data.gradeLevel.size() <= 40
+        && (!('age' in data) || isValidAge(data.age))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDiagnostic(diag) {
+      return diag == null || (
+        diag is map
+        && diag.keys().hasAll(['results', 'time'])
+        && diag.keys().hasOnly(['results', 'time'])
+        && diag.time is string
+        && diag.time.size() <= 64
+        && diag.results is list
+        && diag.results.size() <= 20
+        && (diag.results.size() == 0 || diag.results[0] is map)
+      );
+    }
+
+    function isValidMistakesList(mistakes) {
+      return mistakes is list
+        && mistakes.size() <= 30
+        && (mistakes.size() == 0 || mistakes[0] is map);
+    }
+
+    function isValidLearnerProgress(data, userId) {
+      return data.keys().hasAll(['ownerId', 'stats', 'course', 'attempts', 'memorized', 'mistakes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'stats', 'diagnostic', 'course', 'attempts', 'memorized', 'mistakes', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.stats is map
+        && data.stats.size() <= 100
+        && data.course is map
+        && data.course.size() <= 200
+        && data.attempts is map
+        && data.attempts.size() <= 200
+        && data.memorized is map
+        && data.memorized.size() <= 100
+        && isValidMistakesList(data.mistakes)
+        && (!('diagnostic' in data) || isValidDiagnostic(data.diagnostic))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCreatorProfile(data) {
+      return data.keys().hasAll(['instagram', 'tiktok', 'youtube', 'x', 'linkedin', 'website', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['instagram', 'tiktok', 'youtube', 'x', 'linkedin', 'website', 'createdAt', 'updatedAt'])
+        && isValidSocialUrl(data.instagram)
+        && isValidSocialUrl(data.tiktok)
+        && isValidSocialUrl(data.youtube)
+        && isValidSocialUrl(data.x)
+        && isValidSocialUrl(data.linkedin)
+        && isValidSocialUrl(data.website)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /site/{docId} {
+      allow get: if isValidId(docId) && docId == 'creatorProfile';
+      allow list: if false;
+      allow create: if isValidId(docId)
+        && docId == 'creatorProfile'
+        && isAdmin()
+        && isValidCreatorProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && docId == 'creatorProfile'
+        && isAdmin()
+        && isValidCreatorProfile(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['instagram', 'tiktok', 'youtube', 'x', 'linkedin', 'website', 'updatedAt'])
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId)
+        && docId == 'creatorProfile'
+        && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'gradeLevel', 'age', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /progress/{docId} {
+        allow get: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidLearnerProgress(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidLearnerProgress(incoming(), userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stats', 'diagnostic', 'course', 'attempts', 'memorized', 'mistakes', 'updatedAt'])
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId);
+      }
+    }
+  }
+}
