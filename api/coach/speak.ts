@@ -9,7 +9,7 @@ import {
   stripMarkdownForSpeech,
   type VercelRequest,
   type VercelResponse,
-} from '../_lib/coachShared';
+} from '../_lib/coachShared.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   setSecurityHeaders(res);
